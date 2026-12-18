@@ -16,6 +16,7 @@ const RELATION_MAP: Record<string, { obj: string; fmt: (o: any) => string }> = {
   responsible_employee_uuid: { obj: 'responsible_employee', fmt: (o) => (o?.person ? `${o.person.last_name} ${o.person.first_name}` : o?.position) },
   verified_by_employee_uuid: { obj: 'verified_by_employee', fmt: (o) => (o?.person ? `${o.person.last_name} ${o.person.first_name}` : o?.position) },
   performed_by_employee_uuid: { obj: 'performed_by_employee', fmt: (o) => (o?.person ? `${o.person.last_name} ${o.person.first_name}` : o?.position) },
+  operator_employee_uuid: { obj: 'operator_employee', fmt: (o) => (o?.person ? `${o.person.last_name} ${o.person.first_name}` : o?.position) },
 };
 
 export const ShowTemplate = <T extends { id: string; [key: string]: any }>({

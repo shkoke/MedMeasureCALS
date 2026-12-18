@@ -65,6 +65,7 @@ func InitDB() (*gorm.DB, error) {
 		&models.DeviceStatus{},
 		&models.VerificationHistory{},
 		&models.MaintenanceLog{},
+		&models.OperationLog{},
 	)
 	if err != nil {
 		return nil, fmt.Errorf("auto-migrate failed: %w", err)

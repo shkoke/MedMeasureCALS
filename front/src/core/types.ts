@@ -107,6 +107,16 @@ export interface MaintenanceLog extends BaseModel {
   result: 'completed' | 'requires_parts' | 'unrepairable';
 }
 
+export interface OperationLog extends BaseModel {
+  medical_device_uuid: UUID;
+  medical_device?: MedicalDevice;
+  operation_date: string;
+  operating_hours: number;
+  operator_employee_uuid?: UUID | null;
+  operator_employee?: Employee;
+  notes?: string;
+}
+
 export interface VerificationDueReport {
   device_id: UUID;
   serial_number: string;
@@ -166,6 +176,8 @@ export interface EmployeeReport {
   position: string;
   department_name: string;
   qualification_cert: string;
+  assigned_devices_count: number;
+  assigned_devices: string;
   verifications_count: number;
   maintenance_count: number;
   last_activity_date: string | null;
@@ -183,6 +195,60 @@ export interface DepartmentReport {
   devices_by_status: Record<string, number>;
   overdue_verifications: number;
   upcoming_verifications: number;
+  devices_list: string;
+}
+
+export interface OperatingTimeReport {
+  device_id: UUID;
+  inventory_number: string;
+  serial_number: string;
+  model_name: string;
+  device_type_name: string;
+  department_name: string;
+  sessions_count: number;
+  total_hours: number;
+  first_record_date: string | null;
+  last_record_date: string | null;
+}
+
+export interface DeviceGroupReport {
+  type_id: UUID;
+  type_name: string;
+  gosreestr_number: string;
+  risk_class: RiskClass;
+  verification_interval_months: number;
+  device_count: number;
+  total_value: number;
+  devices_list: string;
+}
+
+export interface SpecificationReport {
+  device_id: UUID;
+  inventory_number: string;
+  serial_number: string;
+  device_type_name: string;
+  gosreestr_number: string;
+  risk_class: RiskClass;
+  manufacturer: string;
+  model_name: string;
+  reg_certificate: string;
+  measurement_range: string;
+  accuracy_class: number;
+  measurable_units: string;
+  department_name: string;
+}
+
+export interface InVerificationReport {
+  device_id: UUID;
+  inventory_number: string;
+  serial_number: string;
+  model_name: string;
+  device_type_name: string;
+  gosreestr_number: string;
+  department_name: string;
+  room_number: string;
+  responsible_person: string;
+  last_verification_date: string | null;
 }
 
 export interface DeviceSummaryReport {
@@ -190,6 +256,7 @@ export interface DeviceSummaryReport {
   total_value: number;
   total_residual_value: number;
   annual_maintenance_cost: number;
+  total_operating_hours: number;
   by_status: Record<string, number>;
   by_risk_class: Record<string, number>;
   by_department: {

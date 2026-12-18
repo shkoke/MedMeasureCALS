@@ -5,12 +5,15 @@ import {
   AuditOutlined,
   BarChartOutlined,
   CalendarOutlined,
+  ClockCircleOutlined,
   DashboardOutlined,
   DollarOutlined,
+  FileTextOutlined,
   HistoryOutlined,
   MedicineBoxOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
+  TagsOutlined,
   TeamOutlined,
   ToolOutlined,
   UserOutlined,
@@ -43,11 +46,21 @@ import {
   MaintenanceLogsList,
   MaintenanceLogsShow,
 } from './pages/maintenance-logs';
+import {
+  OperationLogsCreate,
+  OperationLogsEdit,
+  OperationLogsList,
+  OperationLogsShow,
+} from './pages/operation-logs';
 
 import { SummaryReportPage } from './pages/summary-report';
+import { OperatingTimeReportPage } from './pages/operating-time-report';
 import { VerificationsDueMonthPage } from './pages/verifications-due-month';
 import { VerificationsPeriodPage } from './pages/verifications-period';
 import { DepreciationReportPage } from './pages/depreciation-report';
+import { DeviceGroupsReportPage } from './pages/device-groups-report';
+import { SpecificationsReportPage } from './pages/specifications-report';
+import { InVerificationReportPage } from './pages/in-verification-report';
 import { MaintenanceReportPage } from './pages/maintenance-report';
 import { EmployeeReportPage } from './pages/employee-report';
 import { DepartmentReportPage } from './pages/department-report';
@@ -90,9 +103,44 @@ export default function App() {
                 meta: { label: 'Сводная панель', parent: 'reports', icon: <DashboardOutlined /> },
               },
               {
+                name: 'reports/operating-time',
+                list: '/reports/operating-time',
+                meta: { label: '1. Наработка приборов', parent: 'reports', icon: <ClockCircleOutlined /> },
+              },
+              {
                 name: 'reports/verifications-month',
                 list: '/reports/verifications/month',
-                meta: { label: 'Поверки на месяц', parent: 'reports', icon: <CalendarOutlined /> },
+                meta: { label: '2. Ресурс до поверки', parent: 'reports', icon: <CalendarOutlined /> },
+              },
+              {
+                name: 'reports/depreciation',
+                list: '/reports/depreciation',
+                meta: { label: '3. Амортизация СИ', parent: 'reports', icon: <DollarOutlined /> },
+              },
+              {
+                name: 'reports/device-groups',
+                list: '/reports/device-groups',
+                meta: { label: '4. По группам СИ', parent: 'reports', icon: <TagsOutlined /> },
+              },
+              {
+                name: 'reports/departments',
+                list: '/reports/departments',
+                meta: { label: '5. По местам установки', parent: 'reports', icon: <ApartmentOutlined /> },
+              },
+              {
+                name: 'reports/specifications',
+                list: '/reports/specifications',
+                meta: { label: '6. Тех. характеристики', parent: 'reports', icon: <FileTextOutlined /> },
+              },
+              {
+                name: 'reports/employees',
+                list: '/reports/employees',
+                meta: { label: '7. Ответственные лица', parent: 'reports', icon: <TeamOutlined /> },
+              },
+              {
+                name: 'reports/in-verification',
+                list: '/reports/in-verification',
+                meta: { label: '8. Находящиеся на поверке', parent: 'reports', icon: <SafetyCertificateOutlined /> },
               },
               {
                 name: 'reports/verifications-period',
@@ -100,24 +148,9 @@ export default function App() {
                 meta: { label: 'Поверки за период', parent: 'reports', icon: <CalendarOutlined /> },
               },
               {
-                name: 'reports/depreciation',
-                list: '/reports/depreciation',
-                meta: { label: 'Амортизация СИ', parent: 'reports', icon: <DollarOutlined /> },
-              },
-              {
                 name: 'reports/maintenance',
                 list: '/reports/maintenance',
                 meta: { label: 'Контроль ТО', parent: 'reports', icon: <ToolOutlined /> },
-              },
-              {
-                name: 'reports/departments',
-                list: '/reports/departments',
-                meta: { label: 'По отделениям', parent: 'reports', icon: <ApartmentOutlined /> },
-              },
-              {
-                name: 'reports/employees',
-                list: '/reports/employees',
-                meta: { label: 'По сотрудникам', parent: 'reports', icon: <TeamOutlined /> },
               },
               {
                 name: 'medical-devices',
@@ -150,6 +183,14 @@ export default function App() {
                 edit: '/verification-histories/edit/:id',
                 show: '/verification-histories/show/:id',
                 meta: { label: 'Журнал поверок', icon: <HistoryOutlined /> },
+              },
+              {
+                name: 'operation-logs',
+                list: '/operation-logs',
+                create: '/operation-logs/create',
+                edit: '/operation-logs/edit/:id',
+                show: '/operation-logs/show/:id',
+                meta: { label: 'Журнал наработки', icon: <ClockCircleOutlined /> },
               },
               {
                 name: 'maintenance-logs',
@@ -210,12 +251,23 @@ export default function App() {
 
                 <Route path="reports">
                   <Route path="summary" element={<SummaryReportPage />} />
+                  <Route path="operating-time" element={<OperatingTimeReportPage />} />
                   <Route path="verifications/month" element={<VerificationsDueMonthPage />} />
                   <Route path="verifications/period" element={<VerificationsPeriodPage />} />
                   <Route path="depreciation" element={<DepreciationReportPage />} />
-                  <Route path="maintenance" element={<MaintenanceReportPage />} />
+                  <Route path="device-groups" element={<DeviceGroupsReportPage />} />
                   <Route path="departments" element={<DepartmentReportPage />} />
+                  <Route path="specifications" element={<SpecificationsReportPage />} />
                   <Route path="employees" element={<EmployeeReportPage />} />
+                  <Route path="in-verification" element={<InVerificationReportPage />} />
+                  <Route path="maintenance" element={<MaintenanceReportPage />} />
+                </Route>
+
+                <Route path="operation-logs">
+                  <Route index element={<OperationLogsList />} />
+                  <Route path="create" element={<OperationLogsCreate />} />
+                  <Route path="edit/:id" element={<OperationLogsEdit />} />
+                  <Route path="show/:id" element={<OperationLogsShow />} />
                 </Route>
 
                 <Route path="medical-devices">

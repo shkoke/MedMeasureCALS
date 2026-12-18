@@ -19,6 +19,8 @@ const RELATION_LABEL_GETTERS: Record<string, (obj: any) => string> = {
     o?.person ? `${o.person.last_name} ${o.person.first_name}` : o?.position,
   performed_by_employee_uuid: (o) =>
     o?.person ? `${o.person.last_name} ${o.person.first_name}` : o?.position,
+  operator_employee_uuid: (o) =>
+    o?.person ? `${o.person.last_name} ${o.person.first_name}` : o?.position,
 };
 
 const RELATION_OBJECT_KEY: Record<string, string> = {
@@ -29,6 +31,7 @@ const RELATION_OBJECT_KEY: Record<string, string> = {
   responsible_employee_uuid: 'responsible_employee',
   verified_by_employee_uuid: 'verified_by_employee',
   performed_by_employee_uuid: 'performed_by_employee',
+  operator_employee_uuid: 'operator_employee',
 };
 
 export const ListTemplate = <T extends { id: string; [key: string]: any }>({

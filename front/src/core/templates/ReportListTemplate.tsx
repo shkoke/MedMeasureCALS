@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Col, Row, Select, Space, Statistic, Table, Alert, Button } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Col, Row, Select, Space, Statistic, Table, message } from 'antd';
+import { FilePdfOutlined, ReloadOutlined } from '@ant-design/icons';
 import { DateField, List } from '@refinedev/antd';
 import { ReportConfig } from '../resources';
 import { API_URL } from '../../dataProvider';
@@ -19,6 +19,7 @@ export const ReportListTemplate = <T extends Record<string, any>>({
   const [data, setData] = useState<T[]>([]);
   const [totals, setTotals] = useState<Record<string, any> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [departments, setDepartments] = useState<{ value: string; label: string }[]>([]);
@@ -47,20 +48,24 @@ export const ReportListTemplate = <T extends Record<string, any>>({
     }
   }, [config.showDepartmentFilter, config.showDeviceTypeFilter]);
 
+  const buildFilterQuery = () => {
+    const params = new URLSearchParams();
+    if (departmentId) params.set('department_id', departmentId);
+    if (deviceTypeId) params.set('device_type_id', deviceTypeId);
+    if (extraParams) {
+      Object.entries(extraParams).forEach(([k, v]) => {
+        if (v) params.set(k, v);
+      });
+    }
+    return params.toString();
+  };
+
   const fetchReport = async () => {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams();
-      if (departmentId) params.set('department_id', departmentId);
-      if (deviceTypeId) params.set('device_type_id', deviceTypeId);
-      if (extraParams) {
-        Object.entries(extraParams).forEach(([k, v]) => {
-          if (v) params.set(k, v);
-        });
-      }
       const endpoint = config.apiResource ? `reports/${config.apiResource}` : config.name;
-      const qs = params.toString();
+      const qs = buildFilterQuery();
       const resp = await fetch(`${API_URL}/${endpoint}${qs ? `?${qs}` : ''}`);
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status}`);
@@ -72,6 +77,33 @@ export const ReportListTemplate = <T extends Record<string, any>>({
       setError(e?.message || 'Не удалось загрузить отчёт');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!config.pdfType) return;
+    setDownloadingPdf(true);
+    try {
+      const qs = buildFilterQuery();
+      const resp = await fetch(`${API_URL}/reports/pdf/${config.pdfType}${qs ? `?${qs}` : ''}`);
+      if (!resp.ok) {
+        const errJson = await resp.json().catch(() => null);
+        throw new Error(errJson?.error || `HTTP ${resp.status}`);
+      }
+      const blob = await resp.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `medcals_${config.pdfType}_${new Date().toISOString().slice(0, 10)}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      message.success('PDF-отчёт сформирован');
+    } catch (e: any) {
+      message.error(`Ошибка генерации PDF: ${e?.message || 'неизвестная ошибка'}`);
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
@@ -105,7 +137,7 @@ export const ReportListTemplate = <T extends Record<string, any>>({
             <Select
               allowClear
               placeholder="Все отделения ЛПУ"
-              style={{ width: 240 }}
+              style={{ width: 230 }}
               options={departments}
               value={departmentId}
               onChange={setDepartmentId}
@@ -115,7 +147,7 @@ export const ReportListTemplate = <T extends Record<string, any>>({
             <Select
               allowClear
               placeholder="Все типы мед. СИ"
-              style={{ width: 230 }}
+              style={{ width: 220 }}
               options={deviceTypes}
               value={deviceTypeId}
               onChange={setDeviceTypeId}
@@ -125,6 +157,16 @@ export const ReportListTemplate = <T extends Record<string, any>>({
           <Button icon={<ReloadOutlined />} onClick={fetchReport}>
             Обновить
           </Button>
+          {config.pdfType && (
+            <Button
+              type="primary"
+              icon={<FilePdfOutlined />}
+              loading={downloadingPdf}
+              onClick={handleDownloadPdf}
+            >
+              Скачать PDF
+            </Button>
+          )}
         </Space>
       )}
     >
@@ -133,7 +175,9 @@ export const ReportListTemplate = <T extends Record<string, any>>({
       <Table
         loading={loading}
         dataSource={data}
-        rowKey={(record: any) => record.device_id || record.employee_id || record.department_id || record.id}
+        rowKey={(record: any) =>
+          record.device_id || record.employee_id || record.department_id || record.type_id || record.id
+        }
         columns={columns}
         pagination={{ pageSize: 12, showSizeChanger: true }}
         scroll={{ x: 'max-content' }}
@@ -148,7 +192,7 @@ export const ReportListTemplate = <T extends Record<string, any>>({
                 <Statistic
                   title={item.label}
                   value={totals[item.key] ?? 0}
-                  precision={item.type === 'money' ? 2 : 0}
+                  precision={item.type === 'money' || String(item.key).includes('hours') ? 2 : 0}
                   valueStyle={item.color ? { color: item.color } : undefined}
                   suffix={item.type === 'money' ? '₽' : undefined}
                 />

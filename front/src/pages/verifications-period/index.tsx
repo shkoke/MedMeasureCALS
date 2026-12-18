@@ -10,6 +10,7 @@ const periodConfig = {
   ...verificationDueMonthConfig,
   name: 'reports/verifications/period',
   apiResource: 'verifications/period',
+  pdfType: 'verifications-period',
   label: 'График поверок за произвольный период',
 };
 

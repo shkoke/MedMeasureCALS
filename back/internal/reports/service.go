@@ -2,8 +2,10 @@ package reports
 
 import (
 	"MedMeasureCALS/internal/models"
+	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -82,7 +84,6 @@ func (s *ReportService) GetVerificationsDueThisMonth(filters ReportFilters) ([]V
 	now := time.Now()
 	startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 	endOfMonth := startOfMonth.AddDate(0, 1, 0).Add(-time.Nanosecond)
-	// Включаем просроченные до конца текущего месяца (за последние 5 лет)
 	from := startOfMonth.AddDate(-5, 0, 0)
 	return s.GetVerificationsDueInPeriod(from, endOfMonth, filters)
 }
@@ -344,6 +345,121 @@ func (s *ReportService) GetMaintenanceReport(filters ReportFilters) ([]Maintenan
 	return results, nil
 }
 
+// GetOperatingTimeReport читает сводку наработки из представления v_devices_operating_time.
+func (s *ReportService) GetOperatingTimeReport(filters ReportFilters) ([]OperatingTimeReport, error) {
+	var results []OperatingTimeReport
+	query := s.db.Table("v_devices_operating_time").
+		Select("device_id, inventory_number, serial_number, model_name, device_type_name, department_name, sessions_count, total_hours, first_record_date, last_record_date")
+
+	if filters.DepartmentID != nil {
+		query = query.Where("department_id = ?", *filters.DepartmentID)
+	}
+	if filters.DeviceTypeID != nil {
+		query = query.Where("device_type_id = ?", *filters.DeviceTypeID)
+	}
+
+	if err := query.Order("total_hours DESC, inventory_number ASC").Scan(&results).Error; err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
+// GetDeviceGroupsReport формирует отчёт по группам (типам) медицинских СИ.
+func (s *ReportService) GetDeviceGroupsReport(filters ReportFilters) ([]DeviceGroupReport, error) {
+	devices, err := s.fetchActiveDevices(filters, false)
+	if err != nil {
+		return nil, err
+	}
+
+	var types []models.DeviceType
+	typeQuery := s.db.Model(&models.DeviceType{}).Order("name ASC")
+	if filters.DeviceTypeID != nil {
+		typeQuery = typeQuery.Where("id = ?", *filters.DeviceTypeID)
+	}
+	if err := typeQuery.Find(&types).Error; err != nil {
+		return nil, err
+	}
+
+	typeMap := make(map[uuid.UUID]*DeviceGroupReport, len(types))
+	typeNames := make(map[uuid.UUID][]string)
+	for _, dt := range types {
+		typeMap[dt.ID] = &DeviceGroupReport{
+			TypeID:                     dt.ID,
+			TypeName:                   dt.Name,
+			GosreestrNumber:            dt.GosreestrNumber,
+			RiskClass:                  dt.RiskClass,
+			VerificationIntervalMonths: dt.VerificationIntervalMonths,
+		}
+	}
+
+	for _, dev := range devices {
+		entry, ok := typeMap[dev.DeviceTypeUUID]
+		if !ok {
+			continue
+		}
+		entry.DeviceCount++
+		entry.TotalValue = round2(entry.TotalValue + dev.Cost)
+		typeNames[dev.DeviceTypeUUID] = append(typeNames[dev.DeviceTypeUUID], fmt.Sprintf("%s (%s)", dev.ModelName, dev.InventoryNumber))
+	}
+
+	results := make([]DeviceGroupReport, 0, len(types))
+	for _, dt := range types {
+		entry := typeMap[dt.ID]
+		if filters.DepartmentID != nil && entry.DeviceCount == 0 {
+			continue
+		}
+		if len(typeNames[dt.ID]) > 0 {
+			entry.DevicesList = strings.Join(typeNames[dt.ID], ", ")
+		} else {
+			entry.DevicesList = "—"
+		}
+		results = append(results, *entry)
+	}
+
+	sort.Slice(results, func(i, j int) bool {
+		return results[i].DeviceCount > results[j].DeviceCount
+	})
+	return results, nil
+}
+
+// GetSpecificationsReport читает технические характеристики из представления v_devices_specifications.
+func (s *ReportService) GetSpecificationsReport(filters ReportFilters) ([]SpecificationReport, error) {
+	var results []SpecificationReport
+	query := s.db.Table("v_devices_specifications").
+		Select("device_id, inventory_number, serial_number, device_type_name, gosreestr_number, risk_class, manufacturer, model_name, reg_certificate, measurement_range, accuracy_class, measurable_units, department_name")
+
+	if filters.DepartmentID != nil {
+		query = query.Where("department_id = ?", *filters.DepartmentID)
+	}
+	if filters.DeviceTypeID != nil {
+		query = query.Where("device_type_id = ?", *filters.DeviceTypeID)
+	}
+
+	if err := query.Order("inventory_number ASC").Scan(&results).Error; err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
+// GetInVerificationReport читает приборы со статусом on_verification из представления v_devices_in_verification.
+func (s *ReportService) GetInVerificationReport(filters ReportFilters) ([]InVerificationReport, error) {
+	var results []InVerificationReport
+	query := s.db.Table("v_devices_in_verification").
+		Select("device_id, inventory_number, serial_number, model_name, device_type_name, gosreestr_number, department_name, room_number, responsible_person, last_verification_date")
+
+	if filters.DepartmentID != nil {
+		query = query.Where("department_id = ?", *filters.DepartmentID)
+	}
+	if filters.DeviceTypeID != nil {
+		query = query.Where("device_type_id = ?", *filters.DeviceTypeID)
+	}
+
+	if err := query.Order("inventory_number ASC").Scan(&results).Error; err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
 // GetDeviceSummary строит сводный CALS-отчёт по парку медицинской измерительной техники.
 func (s *ReportService) GetDeviceSummary(filters ReportFilters) (*DeviceSummaryReport, error) {
 	report := &DeviceSummaryReport{
@@ -404,6 +520,15 @@ func (s *ReportService) GetDeviceSummary(filters ReportFilters) (*DeviceSummaryR
 		ts.TotalValue = round2(ts.TotalValue + dev.Cost)
 	}
 	report.TotalValue = round2(report.TotalValue)
+
+	if len(deviceIDs) > 0 {
+		var totalHours float64
+		s.db.Model(&models.OperationLog{}).
+			Select("COALESCE(SUM(operating_hours), 0)").
+			Where("medical_device_uuid IN ?", deviceIDs).
+			Scan(&totalHours)
+		report.TotalOperatingHours = round2(totalHours)
+	}
 
 	for _, ds := range deptMap {
 		report.ByDepartment = append(report.ByDepartment, *ds)
@@ -513,38 +638,44 @@ func (s *ReportService) calculateMaintenanceStats(filters ReportFilters, deviceI
 	return stats, round2(annualCost)
 }
 
-// GetEmployeeReport формирует отчёт по работе сотрудников (поверки + ТО).
+// GetEmployeeReport формирует отчёт по закреплённым приборам и нагрузке сотрудников.
 func (s *ReportService) GetEmployeeReport(filters ReportFilters) ([]EmployeeReport, error) {
-	var employees []models.Employee
-	query := s.db.Model(&models.Employee{}).
-		Preload("Person").
-		Preload("Department").
-		Where("status = ?", "active")
-
-	if filters.DepartmentID != nil {
-		query = query.Where("department_uuid = ?", *filters.DepartmentID)
+	type respRow struct {
+		EmployeeID           uuid.UUID `gorm:"column:employee_id"`
+		FullName             string    `gorm:"column:full_name"`
+		Position             string    `gorm:"column:position"`
+		DepartmentName       string    `gorm:"column:department_name"`
+		QualificationCert    string    `gorm:"column:qualification_cert"`
+		AssignedDevicesCount int       `gorm:"column:assigned_devices_count"`
+		AssignedDevices      string    `gorm:"column:assigned_devices"`
 	}
 
-	if err := query.Find(&employees).Error; err != nil {
+	var rows []respRow
+	query := s.db.Table("v_devices_by_responsible").
+		Select("employee_id, full_name, position, department_name, qualification_cert, assigned_devices_count, assigned_devices")
+	if filters.DepartmentID != nil {
+		query = query.Where("department_id = ?", *filters.DepartmentID)
+	}
+	if err := query.Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 
-	results := make([]EmployeeReport, 0, len(employees))
-	for _, emp := range employees {
+	results := make([]EmployeeReport, 0, len(rows))
+	for _, r := range rows {
 		var verCount, maintCount int64
 		var lastDate *time.Time
 
 		s.db.Model(&models.VerificationHistory{}).
-			Where("verified_by_employee_uuid = ?", emp.ID).
+			Where("verified_by_employee_uuid = ?", r.EmployeeID).
 			Count(&verCount)
 
 		s.db.Model(&models.MaintenanceLog{}).
-			Where("performed_by_employee_uuid = ?", emp.ID).
+			Where("performed_by_employee_uuid = ?", r.EmployeeID).
 			Count(&maintCount)
 
 		var lastVH models.VerificationHistory
 		if err := s.db.Model(&models.VerificationHistory{}).
-			Where("verified_by_employee_uuid = ?", emp.ID).
+			Where("verified_by_employee_uuid = ?", r.EmployeeID).
 			Order("verification_date DESC").
 			First(&lastVH).Error; err == nil {
 			d := lastVH.VerificationDate
@@ -553,7 +684,7 @@ func (s *ReportService) GetEmployeeReport(filters ReportFilters) ([]EmployeeRepo
 
 		var lastML models.MaintenanceLog
 		if err := s.db.Model(&models.MaintenanceLog{}).
-			Where("performed_by_employee_uuid = ?", emp.ID).
+			Where("performed_by_employee_uuid = ?", r.EmployeeID).
 			Order("performed_date DESC").
 			First(&lastML).Error; err == nil {
 			if lastDate == nil || lastML.PerformedDate.After(*lastDate) {
@@ -563,25 +694,27 @@ func (s *ReportService) GetEmployeeReport(filters ReportFilters) ([]EmployeeRepo
 		}
 
 		results = append(results, EmployeeReport{
-			EmployeeID:         emp.ID,
-			FullName:           buildFullName(emp.Person.LastName, emp.Person.FirstName, emp.Person.MiddleName),
-			Position:           emp.Position,
-			DepartmentName:     emp.Department.Name,
-			QualificationCert:  emp.QualificationCert,
-			VerificationsCount: int(verCount),
-			MaintenanceCount:   int(maintCount),
-			LastActivityDate:   lastDate,
+			EmployeeID:           r.EmployeeID,
+			FullName:             r.FullName,
+			Position:             r.Position,
+			DepartmentName:       r.DepartmentName,
+			QualificationCert:    r.QualificationCert,
+			AssignedDevicesCount: r.AssignedDevicesCount,
+			AssignedDevices:      r.AssignedDevices,
+			VerificationsCount:   int(verCount),
+			MaintenanceCount:     int(maintCount),
+			LastActivityDate:     lastDate,
 		})
 	}
 
 	sort.Slice(results, func(i, j int) bool {
-		return (results[i].VerificationsCount + results[i].MaintenanceCount) > (results[j].VerificationsCount + results[j].MaintenanceCount)
+		return results[i].AssignedDevicesCount > results[j].AssignedDevicesCount
 	})
 
 	return results, nil
 }
 
-// GetDepartmentReport формирует сводный отчёт по отделениям ЛПУ.
+// GetDepartmentReport формирует сводный отчёт по отделениям ЛПУ (местам установки).
 func (s *ReportService) GetDepartmentReport(filters ReportFilters) ([]DepartmentReport, error) {
 	var departments []models.Department
 	query := s.db.Model(&models.Department{}).Order("name ASC")
@@ -611,10 +744,17 @@ func (s *ReportService) GetDepartmentReport(filters ReportFilters) ([]Department
 		report.DeviceCount = len(devices)
 
 		deviceIDs := make([]uuid.UUID, 0, len(devices))
+		deviceLabels := make([]string, 0, len(devices))
 		for _, dev := range devices {
 			deviceIDs = append(deviceIDs, dev.ID)
+			deviceLabels = append(deviceLabels, fmt.Sprintf("%s (%s)", dev.ModelName, dev.InventoryNumber))
 			report.TotalDeviceValue = round2(report.TotalDeviceValue + dev.Cost)
 			report.DevicesByStatus[dev.CurrentStatus]++
+		}
+		if len(deviceLabels) > 0 {
+			report.DevicesList = strings.Join(deviceLabels, ", ")
+		} else {
+			report.DevicesList = "—"
 		}
 
 		var empCount int64

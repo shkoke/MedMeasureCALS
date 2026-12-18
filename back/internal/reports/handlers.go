@@ -1,6 +1,7 @@
 package reports
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
@@ -56,7 +57,6 @@ func parseFilters(c echo.Context) ReportFilters {
 }
 
 // GetVerificationsDueThisMonth — приборы для поверки в этом месяце и просроченные.
-// GET /reports/verifications/this-month
 func (h *ReportHandler) GetVerificationsDueThisMonth(c echo.Context) error {
 	filters := parseFilters(c)
 	result, err := h.service.GetVerificationsDueThisMonth(filters)
@@ -70,8 +70,7 @@ func (h *ReportHandler) GetVerificationsDueThisMonth(c echo.Context) error {
 	})
 }
 
-// GetVerificationsDueInPeriod — приборы для поверки за период (по умолчанию от начала месяца + 90 дней).
-// GET /reports/verifications/period
+// GetVerificationsDueInPeriod — приборы для поверки за период.
 func (h *ReportHandler) GetVerificationsDueInPeriod(c echo.Context) error {
 	filters := parseFilters(c)
 
@@ -102,7 +101,6 @@ func (h *ReportHandler) GetVerificationsDueInPeriod(c echo.Context) error {
 }
 
 // GetDepreciationReport — отчёт по линейной амортизации медицинской техники.
-// GET /reports/depreciation
 func (h *ReportHandler) GetDepreciationReport(c echo.Context) error {
 	filters := parseFilters(c)
 	result, err := h.service.GetDepreciationReport(filters)
@@ -132,7 +130,6 @@ func (h *ReportHandler) GetDepreciationReport(c echo.Context) error {
 }
 
 // GetMaintenanceReport — отчёт по ТО, калибровке и ремонтам.
-// GET /reports/maintenance
 func (h *ReportHandler) GetMaintenanceReport(c echo.Context) error {
 	filters := parseFilters(c)
 	result, err := h.service.GetMaintenanceReport(filters)
@@ -161,8 +158,79 @@ func (h *ReportHandler) GetMaintenanceReport(c echo.Context) error {
 	})
 }
 
+// GetOperatingTimeReport — отчёт по времени наработки приборов (из v_devices_operating_time).
+func (h *ReportHandler) GetOperatingTimeReport(c echo.Context) error {
+	filters := parseFilters(c)
+	result, err := h.service.GetOperatingTimeReport(filters)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	}
+
+	var totals struct {
+		TotalHours    float64 `json:"total_hours"`
+		TotalSessions int     `json:"total_sessions"`
+		AvgHours      float64 `json:"avg_hours"`
+	}
+	for _, r := range result {
+		totals.TotalHours += r.TotalHours
+		totals.TotalSessions += r.SessionsCount
+	}
+	if len(result) > 0 {
+		totals.AvgHours = round2(totals.TotalHours / float64(len(result)))
+	}
+	totals.TotalHours = round2(totals.TotalHours)
+
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"data":         result,
+		"total":        len(result),
+		"totals":       totals,
+		"generated_at": time.Now(),
+	})
+}
+
+// GetDeviceGroupsReport — отчёт по группам (типам) мед. СИ.
+func (h *ReportHandler) GetDeviceGroupsReport(c echo.Context) error {
+	filters := parseFilters(c)
+	result, err := h.service.GetDeviceGroupsReport(filters)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	}
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"data":         result,
+		"total":        len(result),
+		"generated_at": time.Now(),
+	})
+}
+
+// GetSpecificationsReport — отчёт по техническим характеристикам приборов (из v_devices_specifications).
+func (h *ReportHandler) GetSpecificationsReport(c echo.Context) error {
+	filters := parseFilters(c)
+	result, err := h.service.GetSpecificationsReport(filters)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	}
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"data":         result,
+		"total":        len(result),
+		"generated_at": time.Now(),
+	})
+}
+
+// GetInVerificationReport — отчёт по приборам, находящимся на поверке (из v_devices_in_verification).
+func (h *ReportHandler) GetInVerificationReport(c echo.Context) error {
+	filters := parseFilters(c)
+	result, err := h.service.GetInVerificationReport(filters)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	}
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"data":         result,
+		"total":        len(result),
+		"generated_at": time.Now(),
+	})
+}
+
 // GetDeviceSummary — сводный CALS-отчёт.
-// GET /reports/devices/summary
 func (h *ReportHandler) GetDeviceSummary(c echo.Context) error {
 	filters := parseFilters(c)
 	result, err := h.service.GetDeviceSummary(filters)
@@ -175,8 +243,7 @@ func (h *ReportHandler) GetDeviceSummary(c echo.Context) error {
 	})
 }
 
-// GetEmployeeReport — отчёт по сотрудникам.
-// GET /reports/employees
+// GetEmployeeReport — отчёт по закреплённым приборам и нагрузке сотрудников.
 func (h *ReportHandler) GetEmployeeReport(c echo.Context) error {
 	filters := parseFilters(c)
 	result, err := h.service.GetEmployeeReport(filters)
@@ -190,8 +257,7 @@ func (h *ReportHandler) GetEmployeeReport(c echo.Context) error {
 	})
 }
 
-// GetDepartmentReport — отчёт по отделениям ЛПУ.
-// GET /reports/departments
+// GetDepartmentReport — отчёт по отделениям ЛПУ (местам установки).
 func (h *ReportHandler) GetDepartmentReport(c echo.Context) error {
 	filters := parseFilters(c)
 	result, err := h.service.GetDepartmentReport(filters)
@@ -205,6 +271,23 @@ func (h *ReportHandler) GetDepartmentReport(c echo.Context) error {
 	})
 }
 
+// DownloadReportPDF — генерирует и отдаёт отчёт в формате PDF.
+// GET /reports/pdf/:type
+func (h *ReportHandler) DownloadReportPDF(c echo.Context) error {
+	reportType := c.Param("type")
+	filters := parseFilters(c)
+
+	pdfBytes, slug, err := h.service.GenerateReportPDF(reportType, filters)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+	}
+
+	filename := fmt.Sprintf("medcals_%s_%s.pdf", slug, time.Now().Format("2006-01-02"))
+	c.Response().Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	c.Response().Header().Set("Access-Control-Expose-Headers", "Content-Disposition")
+	return c.Blob(http.StatusOK, "application/pdf", pdfBytes)
+}
+
 // RegisterRoutes регистрирует все эндпоинты аналитических отчётов.
 func (h *ReportHandler) RegisterRoutes(e *echo.Echo) {
 	r := e.Group("/reports")
@@ -213,7 +296,12 @@ func (h *ReportHandler) RegisterRoutes(e *echo.Echo) {
 	r.GET("/verifications/period", h.GetVerificationsDueInPeriod)
 	r.GET("/depreciation", h.GetDepreciationReport)
 	r.GET("/maintenance", h.GetMaintenanceReport)
+	r.GET("/operating-time", h.GetOperatingTimeReport)
+	r.GET("/device-groups", h.GetDeviceGroupsReport)
+	r.GET("/specifications", h.GetSpecificationsReport)
+	r.GET("/in-verification", h.GetInVerificationReport)
 	r.GET("/devices/summary", h.GetDeviceSummary)
 	r.GET("/employees", h.GetEmployeeReport)
 	r.GET("/departments", h.GetDepartmentReport)
+	r.GET("/pdf/:type", h.DownloadReportPDF)
 }

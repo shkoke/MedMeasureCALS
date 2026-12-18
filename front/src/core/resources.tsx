@@ -4,14 +4,19 @@ import {
   Department,
   DepartmentReport,
   DepreciationReport,
+  DeviceGroupReport,
   DeviceStatus,
   DeviceType,
   Employee,
   EmployeeReport,
+  InVerificationReport,
   MaintenanceLog,
   MaintenanceReport,
   MedicalDevice,
+  OperatingTimeReport,
+  OperationLog,
   Person,
+  SpecificationReport,
   VerificationDueReport,
   VerificationHistory,
 } from './types';
@@ -59,6 +64,7 @@ export interface TotalItemConfig {
 
 export interface ReportConfig<T> extends ResourceConfig<T> {
   apiResource?: string;
+  pdfType?: string;
   totalsConfig?: TotalItemConfig[];
   showDepartmentFilter?: boolean;
   showDeviceTypeFilter?: boolean;
@@ -413,11 +419,69 @@ export const maintenanceLogConfig: ResourceConfig<MaintenanceLog> = {
   ],
 };
 
+export const operationLogConfig: ResourceConfig<OperationLog> = {
+  name: 'operation-logs',
+  label: 'Журнал наработки (часы)',
+  preload: ['MedicalDevice', 'MedicalDevice.DeviceType', 'OperatorEmployee', 'OperatorEmployee.Person'],
+  fields: [
+    uuidSelect<MedicalDevice>(
+      'medical-devices',
+      (d) => `${d.inventory_number} — ${d.model_name} (${d.serial_number})`,
+      'Медицинский прибор'
+    ),
+    { name: 'operation_date', label: 'Дата работы', type: 'date', required: true, format: 'DD.MM.YYYY' },
+    {
+      name: 'operating_hours',
+      label: 'Наработка (ч.)',
+      type: 'number',
+      required: true,
+      rules: [{ type: 'number', min: 0.1, message: 'Наработка должна быть > 0' }],
+    },
+    uuidSelect<Employee>(
+      'employees',
+      (e) => `${e.person?.last_name || ''} ${e.person?.first_name || ''}`.trim() || e.position,
+      'Оператор / ответственный',
+      { fieldName: 'operator_employee_uuid', required: false }
+    ),
+    { name: 'notes', label: 'Описание смены / исследований', type: 'textarea' },
+  ],
+};
+
 // Конфигурации отчётов
+export const operatingTimeReportConfig: ReportConfig<OperatingTimeReport> = {
+  name: 'reports/operating-time',
+  apiResource: 'operating-time',
+  pdfType: 'operating-time',
+  label: 'Отчёт № 1. Учёт времени наработки приборов',
+  showDepartmentFilter: true,
+  showDeviceTypeFilter: true,
+  fields: [
+    { name: 'inventory_number', label: 'Инв. №', type: 'text' },
+    { name: 'model_name', label: 'Модель', type: 'text' },
+    { name: 'device_type_name', label: 'Тип мед. СИ', type: 'text' },
+    { name: 'department_name', label: 'Отделение ЛПУ', type: 'text' },
+    { name: 'sessions_count', label: 'Рабочих смен', type: 'number' },
+    {
+      name: 'total_hours',
+      label: 'Суммарная наработка (ч.)',
+      type: 'number',
+      render: (val: number) => <Tag color={val > 0 ? 'blue' : 'default'}>{(val || 0).toFixed(2)} ч.</Tag>,
+    },
+    { name: 'first_record_date', label: 'Первая запись', type: 'date' },
+    { name: 'last_record_date', label: 'Последняя запись', type: 'date' },
+  ],
+  totalsConfig: [
+    { key: 'total_hours', label: 'Общая наработка парка (ч.)', type: 'number', color: '#1677ff', span: 8 },
+    { key: 'total_sessions', label: 'Всего рабочих смен', type: 'number', span: 8 },
+    { key: 'avg_hours', label: 'Средняя наработка на прибор (ч.)', type: 'number', color: '#3f8600', span: 8 },
+  ],
+};
+
 export const verificationDueMonthConfig: ReportConfig<VerificationDueReport> = {
   name: 'reports/verifications/month',
   apiResource: 'verifications/this-month',
-  label: 'План поверок на месяц (и просроченные)',
+  pdfType: 'verifications-month',
+  label: 'Отчёт № 2. Остаточный ресурс до поверки (на месяц и просроченные)',
   showDepartmentFilter: true,
   showDeviceTypeFilter: true,
   fields: [
@@ -462,7 +526,8 @@ export const verificationDueMonthConfig: ReportConfig<VerificationDueReport> = {
 export const depreciationReportConfig: ReportConfig<DepreciationReport> = {
   name: 'reports/depreciation',
   apiResource: 'depreciation',
-  label: 'Амортизация медицинской техники',
+  pdfType: 'depreciation',
+  label: 'Отчёт № 3. Расчёт амортизации медицинской техники',
   showDepartmentFilter: true,
   showDeviceTypeFilter: true,
   fields: [
@@ -502,7 +567,8 @@ export const depreciationReportConfig: ReportConfig<DepreciationReport> = {
 export const maintenanceReportConfig: ReportConfig<MaintenanceReport> = {
   name: 'reports/maintenance',
   apiResource: 'maintenance',
-  label: 'График ТО и затраты на ремонты',
+  pdfType: 'maintenance',
+  label: 'Контроль периодичности ТО и ремонтов',
   showDepartmentFilter: true,
   showDeviceTypeFilter: true,
   fields: [
@@ -541,43 +607,102 @@ export const maintenanceReportConfig: ReportConfig<MaintenanceReport> = {
 export const employeeReportConfig: ReportConfig<EmployeeReport> = {
   name: 'reports/employees',
   apiResource: 'employees',
-  label: 'Нагрузка метрологов и инженеров',
+  pdfType: 'employees',
+  label: 'Отчёт № 7. Приборы по закреплённым ответственным лицам',
   showDepartmentFilter: true,
   fields: [
     { name: 'full_name', label: 'ФИО сотрудника', type: 'text' },
     { name: 'position', label: 'Должность', type: 'text' },
     { name: 'department_name', label: 'Отделение', type: 'text' },
-    { name: 'qualification_cert', label: 'Удостоверение', type: 'text' },
-    { name: 'verifications_count', label: 'Сопровождено поверок', type: 'number' },
-    { name: 'maintenance_count', label: 'Проведено ТО/ремонтов', type: 'number' },
-    { name: 'last_activity_date', label: 'Последняя активность', type: 'date' },
+    { name: 'assigned_devices_count', label: 'Закреплено приб.', type: 'number' },
+    { name: 'assigned_devices', label: 'Список закреплённых приборов', type: 'text' },
+    { name: 'verifications_count', label: 'Поверок', type: 'number' },
+    { name: 'maintenance_count', label: 'ТО / ремонтов', type: 'number' },
+    { name: 'last_activity_date', label: 'Посл. активность', type: 'date' },
   ],
 };
 
 export const departmentReportConfig: ReportConfig<DepartmentReport> = {
   name: 'reports/departments',
   apiResource: 'departments',
-  label: 'Оснащённость отделений ЛПУ',
+  pdfType: 'departments',
+  label: 'Отчёт № 5. Приборы по местам установки (отделениям ЛПУ)',
   showDepartmentFilter: true,
   fields: [
     { name: 'department_code', label: 'Код', type: 'text' },
     { name: 'department_name', label: 'Отделение ЛПУ', type: 'text' },
     { name: 'building', label: 'Корпус', type: 'text' },
     { name: 'device_count', label: 'Приборов', type: 'number' },
-    { name: 'employee_count', label: 'Сотрудников', type: 'number' },
     { name: 'total_device_value', label: 'Стоимость парка', type: 'money' },
-    { name: 'total_maintenance_cost', label: 'Затраты на ТО', type: 'money' },
     {
       name: 'overdue_verifications',
       label: 'Просрочено поверок',
       type: 'number',
       render: (val: number) => (val > 0 ? <Tag color="red">{val}</Tag> : <Tag color="green">0</Tag>),
     },
+    { name: 'devices_list', label: 'Установленные приборы', type: 'text' },
+  ],
+};
+
+export const deviceGroupsReportConfig: ReportConfig<DeviceGroupReport> = {
+  name: 'reports/device-groups',
+  apiResource: 'device-groups',
+  pdfType: 'device-groups',
+  label: 'Отчёт № 4. Приборы по группам (типам средств измерений)',
+  showDepartmentFilter: true,
+  showDeviceTypeFilter: true,
+  fields: [
+    { name: 'type_name', label: 'Тип (группа) мед. СИ', type: 'text' },
+    { name: 'gosreestr_number', label: 'Госреестр СИ', type: 'text' },
     {
-      name: 'upcoming_verifications',
-      label: 'Поверок за 30 дн.',
-      type: 'number',
-      render: (val: number) => (val > 0 ? <Tag color="orange">{val}</Tag> : <Tag>0</Tag>),
+      name: 'risk_class',
+      label: 'Класс риска',
+      type: 'text',
+      render: (val: string) => <Tag color={RISK_CLASS_META[val]?.color || 'default'}>{val}</Tag>,
     },
+    { name: 'verification_interval_months', label: 'МПИ (мес.)', type: 'number' },
+    { name: 'device_count', label: 'Кол-во', type: 'number' },
+    { name: 'total_value', label: 'Стоимость группы', type: 'money' },
+    { name: 'devices_list', label: 'Перечень приборов', type: 'text' },
+  ],
+};
+
+export const specificationsReportConfig: ReportConfig<SpecificationReport> = {
+  name: 'reports/specifications',
+  apiResource: 'specifications',
+  pdfType: 'specifications',
+  label: 'Отчёт № 6. Технические и метрологические характеристики',
+  showDepartmentFilter: true,
+  showDeviceTypeFilter: true,
+  fields: [
+    { name: 'inventory_number', label: 'Инв. №', type: 'text' },
+    { name: 'model_name', label: 'Модель', type: 'text' },
+    { name: 'manufacturer', label: 'Производитель', type: 'text' },
+    { name: 'reg_certificate', label: 'РУ Росздравнадзора', type: 'text' },
+    { name: 'gosreestr_number', label: 'Госреестр', type: 'text' },
+    { name: 'measurement_range', label: 'Диапазон измерений', type: 'text' },
+    { name: 'accuracy_class', label: 'Класс точности', type: 'number' },
+    { name: 'measurable_units', label: 'Ед. изм.', type: 'text' },
+    { name: 'department_name', label: 'Отделение', type: 'text' },
+  ],
+};
+
+export const inVerificationReportConfig: ReportConfig<InVerificationReport> = {
+  name: 'reports/in-verification',
+  apiResource: 'in-verification',
+  pdfType: 'in-verification',
+  label: 'Отчёт № 8. Приборы, находящиеся на поверке',
+  showDepartmentFilter: true,
+  showDeviceTypeFilter: true,
+  fields: [
+    { name: 'inventory_number', label: 'Инв. №', type: 'text' },
+    { name: 'serial_number', label: 'Заводской №', type: 'text' },
+    { name: 'model_name', label: 'Модель', type: 'text' },
+    { name: 'device_type_name', label: 'Тип мед. СИ', type: 'text' },
+    { name: 'gosreestr_number', label: 'Госреестр', type: 'text' },
+    { name: 'department_name', label: 'Отделение', type: 'text' },
+    { name: 'room_number', label: 'Кабинет / место', type: 'text' },
+    { name: 'responsible_person', label: 'Ответственный', type: 'text' },
+    { name: 'last_verification_date', label: 'Посл. поверка', type: 'date' },
   ],
 };

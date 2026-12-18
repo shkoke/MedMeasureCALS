@@ -15,9 +15,9 @@ import {
 } from 'antd';
 import {
   CheckCircleOutlined,
+  ClockCircleOutlined,
   DollarOutlined,
   MedicineBoxOutlined,
-  ToolOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import { API_URL } from '../../dataProvider';
@@ -89,7 +89,7 @@ export const SummaryReportPage: React.FC = () => {
             CALS-панель состояния медицинской измерительной техники
           </Title>
           <Text type="secondary">
-            Сводка жизненного цикла, метрологических поверок, ТО и балансовой стоимости
+            ГБУЗ «Самарская клиническая больница» — жизненный цикл, поверки, наработка, ТО и амортизация
           </Text>
         </Col>
         <Col>
@@ -139,11 +139,11 @@ export const SummaryReportPage: React.FC = () => {
         <Col xs={24} sm={12} lg={6}>
           <Card>
             <Statistic
-              title="Затраты на ТО за год"
-              value={report.annual_maintenance_cost}
-              precision={2}
-              prefix={<ToolOutlined />}
-              suffix="₽"
+              title="Наработка парка"
+              value={report.total_operating_hours || 0}
+              precision={1}
+              prefix={<ClockCircleOutlined />}
+              suffix="ч."
             />
           </Card>
         </Col>

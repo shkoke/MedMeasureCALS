@@ -31,4 +31,5 @@ func SetupRoutes(e *echo.Echo, db *gorm.DB) {
 	registerCRUD[models.DeviceStatus](e, "/device-statuses", db)
 	registerCRUD[models.VerificationHistory](e, "/verification-histories", db)
 	registerCRUD[models.MaintenanceLog](e, "/maintenance-logs", db)
+	registerCRUD[models.OperationLog](e, "/operation-logs", db)
 }
