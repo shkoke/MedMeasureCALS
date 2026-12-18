@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: med_cals_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-medadmin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-medadmin_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-med_measure_cals}
+      TZ: Europe/Samara
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-medadmin} -d ${POSTGRES_DB:-med_measure_cals}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./back
+    container_name: med_cals_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-medadmin}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-medadmin_pass}
+      DB_NAME: ${POSTGRES_DB:-med_measure_cals}
+      DB_TIMEZONE: Europe/Samara
+      SERVER_PORT: 8080
+      MIGRATIONS_DIR: ./migrations
+    ports:
+      - "${BACKEND_PORT:-8081}:8080"
+
+  frontend:
+    build:
+      context: ./front
+      args:
+        VITE_API_URL: /api
+    container_name: med_cals_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+
+volumes:
+  pgdata:
